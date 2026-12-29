@@ -27,7 +27,6 @@ def generate_scaled_dataset(num_users=120, num_txns=1500, seed=42):
     txns = []
     for tid in range(5001, 5001 + num_txns):
         uid = random.randint(1001, 1001 + num_users - 1)
-        # Inject ~2% orphaned user_ids for Data QA realism
         if random.random() < 0.02:
             uid = random.randint(9000, 9050)
 
@@ -44,7 +43,6 @@ def generate_scaled_dataset(num_users=120, num_txns=1500, seed=42):
             "created_at": f"{month}-{day:02d} {random.randint(0, 23):02d}:{random.randint(0, 59):02d}:00",
         })
 
-    # Inject 15 duplicate rows
     txns.extend(random.sample(txns[:500], 15))
     txns_df = pd.DataFrame(txns)
 
@@ -58,7 +56,6 @@ def build_business_report(users_df, txns_df):
     users_df.to_sql("users", conn, index=False, if_exists="replace")
     txns_df.to_sql("raw_transactions", conn, index=False, if_exists="replace")
 
-    # 1. Deduplicated City Revenue & Failure Rate
     city_df = pd.read_sql_query("""
         WITH clean_txns AS (
             SELECT *, ROW_NUMBER() OVER (PARTITION BY txn_id ORDER BY created_at) AS rn
@@ -78,7 +75,6 @@ def build_business_report(users_df, txns_df):
         ORDER BY successful_revenue DESC;
     """, conn)
 
-    # 2. Monthly Revenue Trend by Subscription Tier
     monthly_df = pd.read_sql_query("""
         WITH clean_txns AS (
             SELECT *, ROW_NUMBER() OVER (PARTITION BY txn_id ORDER BY created_at) AS rn
@@ -97,7 +93,6 @@ def build_business_report(users_df, txns_df):
         ORDER BY txn_month ASC, u.tier ASC;
     """, conn)
 
-    # Chart 1: City Revenue Bar Chart
     plt.figure(figsize=(8, 4.5))
     plt.bar(city_df["city"], city_df["successful_revenue"], color="#2563eb")
     plt.title("Deduplicated Successful Revenue by City (INR)")
@@ -107,7 +102,6 @@ def build_business_report(users_df, txns_df):
     plt.savefig("reports/city_revenue.png", dpi=150)
     plt.close()
 
-    # Chart 2: City Payment Failure Rate (%)
     plt.figure(figsize=(8, 4.5))
     plt.bar(city_df["city"], city_df["failure_rate_pct"], color="#dc2626")
     plt.title("Payment Failure Rate by City (%)")
@@ -117,7 +111,6 @@ def build_business_report(users_df, txns_df):
     plt.savefig("reports/city_failure_rate.png", dpi=150)
     plt.close()
 
-    # Chart 3: Monthly Revenue by User Tier (Pro vs Free)
     pivot_df = monthly_df.pivot(index="txn_month", columns="tier", values="revenue").fillna(0)
     pivot_df.plot(kind="bar", figsize=(8, 4.5), color=["#64748b", "#16a34a"])
     plt.title("Monthly Successful Revenue: Free vs. Pro Tier")
@@ -136,8 +129,6 @@ if __name__ == "__main__":
     city_df, monthly_df = build_business_report(users_df, txns_df)
     print("=== SCALED CITY METRICS (1,500+ TXNS) ===")
     print(city_df.to_string(index=False))
-    print("
-=== MONTHLY REVENUE BY TIER ===")
+    print("\n=== MONTHLY REVENUE BY TIER ===")
     print(monthly_df.to_string(index=False))
-    print("
-Saved 3 charts to reports/: city_revenue.png, city_failure_rate.png, monthly_tier_revenue.png")
+    print("\nSaved 3 charts to reports/: city_revenue.png, city_failure_rate.png, monthly_tier_revenue.png")
